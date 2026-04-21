@@ -750,8 +750,18 @@
       const chip = document.createElement('div');
       chip.className = 'webui-upload-meta-chip';
       chip.title = file.name || 'file';
-      const chars = Array.from(String(file.name || 'file'));
+      
+      // 如果是图片，显示缩略图
+      const isImage = file.type && file.type.startsWith('image/');
+      if (isImage && file.dataUrl) {
+        const thumbnail = document.createElement('img');
+        thumbnail.className = 'webui-upload-meta-thumbnail';
+        thumbnail.src = file.dataUrl;
+        thumbnail.alt = file.name || 'image';
+        chip.appendChild(thumbnail);
+      }
 
+      const chars = Array.from(String(file.name || 'file'));
       const label = document.createElement('span');
       label.className = 'webui-upload-meta-chip-label';
       label.textContent = chars.length > 5 ? `${chars.slice(0, 5).join('')}...` : (file.name || 'file');
@@ -1637,6 +1647,67 @@
       sendMessage();
     }
   });
+
+  // Drag and drop file upload support
+  const dropZone = document.querySelector('.webui-workspace');
+  let dragCounter = 0;
+
+  if (dropZone) {
+    // Prevent default drag behaviors on the entire document
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+      document.body.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }, false);
+    });
+
+    // Handle drag enter
+    dropZone.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragCounter++;
+      if (dragCounter === 1) {
+        dropZone.classList.add('drag-over');
+      }
+    });
+
+    // Handle drag over
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = 'copy';
+    });
+
+    // Handle drag leave
+    dropZone.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragCounter--;
+      if (dragCounter === 0) {
+        dropZone.classList.remove('drag-over');
+      }
+    });
+
+    // Handle drop
+    dropZone.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragCounter = 0;
+      dropZone.classList.remove('drag-over');
+
+      const files = e.dataTransfer.files;
+      if (files && files.length > 0) {
+        try {
+          const newFiles = await preparePendingFiles(files);
+          pendingFiles = [...pendingFiles, ...newFiles];
+          renderUploadMeta();
+          toast(text('webui.chat.filesAdded', `已添加 ${files.length} 个文件`, {n: files.length}), 'info');
+        } catch (error) {
+          toast(error.message || String(error), 'error');
+        }
+      }
+    });
+  }
 
   boot().catch((error) => {
     console.error('webui chat boot failed', error);

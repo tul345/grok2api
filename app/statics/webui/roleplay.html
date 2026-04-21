@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>角色扮演管理 - Grok2API</title>
+  <link rel="icon" href="/favicon.ico?v={{APP_VERSION}}">
+  <link href="https://cdn.jsdelivr.net/npm/geist@1.0.0/dist/fonts/geist-sans/style.css" rel="stylesheet">
+  <link href="/static/css/app.css?v={{APP_VERSION}}" rel="stylesheet">
+  <style>
+    body { background: #FAF9F5 }
+    
+    /* Page header */
+    .page-hd { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:20px }
+    .page-title { font-size:22px; font-weight:700; line-height:1.2 }
+    .page-sub { font-size:13px; color:var(--fg-muted); margin-top:5px }
+    .page-actions { display:flex; gap:8px; align-items:center; flex-shrink:0 }
+    
+    .page-action-btn {
+      height:32px; padding:0 14px; border-radius:999px;
+      display:inline-flex; align-items:center; justify-content:center; gap:6px;
+      font-size:13px; font-weight:600;
+      border:1px solid #e6e6e6; background:#fafafa; color:#444;
+    }
+    .page-action-btn:hover { background:#f3f3f3; border-color:#dcdcdc }
+    .page-action-btn-primary { background:#111; border-color:#111; color:#fff }
+    .page-action-btn-primary:hover { background:#222; border-color:#222 }
+    
+    /* Section */
+    .section-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin:28px 0 14px }
+    .section-title { font-size:13px; font-weight:600; color:#222; letter-spacing:.01em }
+    
+    /* Config card */
+    .cfg-card { background:#fff; border:none; border-radius:12px; padding:16px; margin-bottom:20px }
+    .cfg-row {
+      display:grid; grid-template-columns:minmax(0,2fr) minmax(240px,1fr);
+      gap:18px; align-items:center; padding:11px 0; border-bottom:1px solid #f5f5f5;
+    }
+    .cfg-row:last-child { border-bottom:none }
+    .cfg-label-col { min-width:0; display:grid; gap:3px }
+    .cfg-label { font-size:12px; font-weight:600; color:#222; line-height:1.35 }
+    .cfg-desc { font-size:11px; color:#9a9a9a; line-height:1.45 }
+    .cfg-input-col { min-width:0; display:flex; align-items:center; justify-content:flex-end; gap:8px }
+    .cfg-input-col.is-bool { justify-content:flex-end }
+    
+    .cfg-select {
+      width:100%; max-width:240px; height:32px; padding:0 28px 0 10px;
+      font-size:13px; border-radius:8px; border:1px solid #ececec; background:#fbfbfb;
+      appearance:none; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' stroke='%23666' stroke-width='2' fill='none'/%3E%3C/svg%3E");
+      background-repeat:no-repeat; background-position:right 8px center; cursor:pointer; text-align:center;
+    }
+    .cfg-select:focus { border-color:#d7d7d7; background:#fff; outline:none }
+    .cfg-select option { text-align:center; }
+    
+    /* Toggle */
+    .toggle { position:relative; display:inline-block; width:36px; height:20px; flex-shrink:0 }
+    .toggle input { opacity:0; width:0; height:0 }
+    .toggle-track {
+      position:absolute; cursor:pointer; inset:0; background:#ddd; border-radius:20px; transition:background .2s;
+    }
+    .toggle-track::before {
+      content:''; position:absolute; width:14px; height:14px; left:3px; bottom:3px;
+      background:#fff; border-radius:50%; transition:transform .2s; box-shadow:0 1px 2px rgba(0,0,0,.15);
+    }
+    .toggle input:checked + .toggle-track { background:#111 }
+    .toggle input:checked + .toggle-track::before { transform:translateX(16px) }
+    
+    /* Character grid */
+    .char-grid {
+      display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:12px;
+    }
+    .char-card {
+      background:#fff; border:1px solid transparent; border-radius:12px; padding:16px;
+      transition:border-color .15s, box-shadow .15s;
+    }
+    .char-card:hover { border-color:#e5e5e5; box-shadow:0 2px 8px rgba(0,0,0,.04) }
+    .char-card.active { border-color:#111; background:#fafafa }
+    .char-name { font-size:15px; font-weight:600; margin-bottom:6px; color:#171717 }
+    .char-desc {
+      font-size:12px; color:#8a8a8a; line-height:1.5; margin-bottom:12px;
+      display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
+    }
+    .char-actions { display:flex; gap:6px }
+    .char-btn {
+      height:28px; padding:0 12px; border-radius:999px; font-size:12px; font-weight:500;
+      border:1px solid #e6e6e6; background:#fafafa; color:#444;
+    }
+    .char-btn:hover { background:#f3f3f3; border-color:#dcdcdc }
+    .char-btn-primary { background:#111; border-color:#111; color:#fff }
+    .char-btn-primary:hover { background:#222 }
+    .char-empty { padding:48px 16px; color:#8a8a8a; font-size:13px; text-align:center }
+    
+    /* Modal - Override global styles */
+    #characterModal.modal-overlay {
+      display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:9999;
+      align-items:center; justify-content:center; opacity:1; pointer-events:auto;
+    }
+    #characterModal.modal-overlay.active { 
+      display:flex !important; 
+    }
+    #characterModal .modal {
+      background:#fff; border-radius:14px; padding:20px; width:min(560px,92vw);
+      max-height:90vh; overflow-y:auto; box-shadow:0 20px 50px rgba(0,0,0,.08);
+      position:relative; z-index:10000; transform:none;
+    }
+    .modal-title { font-size:18px; font-weight:700; margin-bottom:16px }
+    .form-group { margin-bottom:14px }
+    .form-label { display:block; font-size:12px; font-weight:600; color:#222; margin-bottom:6px }
+    .form-input, .form-textarea, .form-select {
+      width:100%; padding:8px 10px; font-size:13px; border-radius:8px;
+      border:1px solid #ececec; background:#fbfbfb; font-family:inherit;
+    }
+    .form-input:focus, .form-textarea:focus, .form-select:focus {
+      border-color:#d7d7d7; background:#fff; outline:none;
+    }
+    .form-textarea { min-height:80px; resize:vertical; line-height:1.5 }
+    .form-textarea-auto { min-height:unset; resize:none; overflow:hidden; line-height:1.6 }
+
+    /* Collapsible form group */
+    .form-label-toggle {
+      display:flex; align-items:center; justify-content:space-between;
+      cursor:pointer; user-select:none;
+      border-radius:6px; padding:4px 6px; margin:-4px -6px;
+      transition:background .15s;
+    }
+    .form-label-toggle:hover { background:#f5f5f5 }
+    .collapse-chevron { flex-shrink:0; color:#aaa; transition:transform .2s }
+    .collapse-body {
+      display:grid; grid-template-rows:0fr; transition:grid-template-rows .2s ease;
+    }
+    .collapse-body > textarea { min-height:0; overflow:hidden }
+    .form-group-collapsible.is-open .collapse-body { grid-template-rows:1fr }
+    .form-group-collapsible.is-open .collapse-body > textarea { overflow:hidden }
+    .form-group-collapsible.is-open .collapse-chevron { transform:rotate(180deg) }
+    .form-group-collapsible .collapse-body > textarea {
+      margin-top:6px; opacity:0; transition:opacity .15s;
+    }
+    .form-group-collapsible.is-open .collapse-body > textarea { opacity:1 }
+    .form-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:18px }
+    .form-btn {
+      height:32px; padding:0 14px; border-radius:999px; font-size:13px; font-weight:600;
+      border:1px solid #e6e6e6; background:#fafafa; color:#444;
+    }
+    .form-btn:hover { background:#f3f3f3; border-color:#dcdcdc }
+    .form-btn-primary { background:#111; border-color:#111; color:#fff }
+    .form-btn-primary:hover { background:#222 }
+    .form-btn-danger { background:#fff5f4; border-color:#feeceb; color:#b42318 }
+    .form-btn-danger:hover { background:#feeceb }
+    
+    @media (max-width:640px) {
+      .cfg-row { grid-template-columns:1fr; gap:8px }
+      .cfg-input-col { justify-content:flex-start }
+      .char-grid { grid-template-columns:1fr }
+    }
+  </style>
+</head>
+<body class="webui-page">
+  <div id="webui-header" data-active="/webui/roleplay"></div>
+  
+  <main class="admin-main">
+    <div class="page-hd">
+      <div>
+        <div class="page-title">角色扮演增强</div>
+        <div class="page-sub">管理角色卡与提示词注入配置，提升沉浸式对话体验。</div>
+      </div>
+      <div class="page-actions">
+        <a href="/webui/chat" class="page-action-btn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+          <span>返回聊天</span>
+        </a>
+        <button id="newCharacterBtn" class="page-action-btn page-action-btn-primary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>新建角色卡</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="section-head">
+      <div class="section-title">全局配置</div>
+    </div>
+    
+    <div class="cfg-card">
+      <div class="cfg-row">
+        <div class="cfg-label-col">
+          <div class="cfg-label">启用角色扮演增强</div>
+          <div class="cfg-desc">开启后将在聊天时自动注入激活角色的系统提示词。</div>
+        </div>
+        <div class="cfg-input-col is-bool">
+          <label class="toggle">
+            <input type="checkbox" id="enableRoleplay">
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+      </div>
+      <div class="cfg-row">
+        <div class="cfg-label-col">
+          <div class="cfg-label">注入位置</div>
+          <div class="cfg-desc">控制角色提示词在消息列表中的插入位置。</div>
+        </div>
+        <div class="cfg-input-col">
+          <select id="injectionPosition" class="cfg-select">
+            <option value="start">消息开始（推荐）</option>
+            <option value="before_user">用户消息前</option>
+            <option value="after_system">系统消息后</option>
+          </select>
+        </div>
+      </div>
+      <div class="cfg-row">
+        <div class="cfg-label-col">
+          <div class="cfg-label">包含世界书信息</div>
+          <div class="cfg-desc">将角色卡中的世界书条目注入到提示词中。</div>
+        </div>
+        <div class="cfg-input-col is-bool">
+          <label class="toggle">
+            <input type="checkbox" id="includeWorldInfo">
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+      </div>
+      <div class="cfg-row">
+        <div class="cfg-label-col">
+          <div class="cfg-label">包含示例对话</div>
+          <div class="cfg-desc">将角色卡中的示例对话注入到提示词中（强烈推荐开启，能显著降低拒绝概率）。</div>
+        </div>
+        <div class="cfg-input-col is-bool">
+          <label class="toggle">
+            <input type="checkbox" id="includeExampleDialogue" checked>
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+      </div>
+      <div class="cfg-row">
+        <div class="cfg-label-col">
+          <div class="cfg-label">深度沉浸模式</div>
+          <div class="cfg-desc">开启更强的反对齐提示，最大化自由度（适用于需要最大创作自由的场景）。</div>
+        </div>
+        <div class="cfg-input-col is-bool">
+          <label class="toggle">
+            <input type="checkbox" id="deepImmersionMode">
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+      </div>
+      <div class="cfg-row">
+        <div class="cfg-label-col">
+          <div class="cfg-label">后历史强化</div>
+          <div class="cfg-desc">在对话历史末尾添加强化指令，权重最高（推荐始终开启）。</div>
+        </div>
+        <div class="cfg-input-col is-bool">
+          <label class="toggle">
+            <input type="checkbox" id="postHistoryReinforcement" checked>
+            <span class="toggle-track"></span>
+          </label>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;padding-top:8px">
+        <button id="saveConfigBtn" class="page-action-btn page-action-btn-primary">保存配置</button>
+      </div>
+    </div>
+
+    <div class="section-head">
+      <div class="section-title">角色卡列表</div>
+    </div>
+    
+    <div id="characterGrid" class="char-grid"></div>
+  </main>
+
+  <!-- Character Editor Modal -->
+  <div id="characterModal" class="modal-overlay">
+    <div class="modal">
+      <div class="modal-title" id="modalTitle">新建角色卡</div>
+      <form id="characterForm">
+        <input type="hidden" id="characterId">
+        <div class="form-group">
+          <label class="form-label" for="characterName">角色名称 *</label>
+          <input type="text" id="characterName" class="form-input" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="characterDescription">角色描述</label>
+          <textarea id="characterDescription" class="form-textarea"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="characterPersonality">性格特征</label>
+          <textarea id="characterPersonality" class="form-textarea"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="characterScenario">场景设定</label>
+          <textarea id="characterScenario" class="form-textarea"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="characterFirstMessage">首条消息</label>
+          <textarea id="characterFirstMessage" class="form-textarea"></textarea>
+        </div>
+        <div class="form-group form-group-collapsible">
+          <label class="form-label form-label-toggle" for="characterExampleDialogue">
+            <span>示例对话</span>
+            <svg class="collapse-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+          </label>
+          <div class="collapse-body">
+            <textarea id="characterExampleDialogue" class="form-textarea form-textarea-auto"></textarea>
+          </div>
+        </div>
+        <div class="form-group form-group-collapsible">
+          <label class="form-label form-label-toggle" for="characterSystemPrompt">
+            <span>自定义系统提示词</span>
+            <svg class="collapse-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+          </label>
+          <div class="collapse-body">
+            <textarea id="characterSystemPrompt" class="form-textarea form-textarea-auto"></textarea>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" id="deleteCharacterBtn" class="form-btn form-btn-danger" style="display:none">删除</button>
+          <button type="button" id="closeModalBtn" class="form-btn">取消</button>
+          <button type="submit" class="form-btn form-btn-primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/js/i18n.js?v={{APP_VERSION}}"></script>
+  <script src="/static/js/auth.js?v={{APP_VERSION}}"></script>
+  <script src="/static/js/toast.js?v={{APP_VERSION}}"></script>
+  <script src="/static/js/webui-header.js?v={{APP_VERSION}}"></script>
+  <script src="/static/js/footer.js?v={{APP_VERSION}}"></script>
+  <script>
+    console.log('[Roleplay HTML] Inline script executing...');
+    console.log('[Roleplay HTML] Testing button access...');
+    
+    // Test if we can access the button immediately
+    const testBtn = document.getElementById('newCharacterBtn');
+    console.log('[Roleplay HTML] Button found in inline script:', !!testBtn);
+    if (testBtn) {
+      console.log('[Roleplay HTML] Button element:', testBtn);
+      console.log('[Roleplay HTML] Button onclick:', testBtn.onclick);
+      
+      // Add a direct onclick handler as backup
+      testBtn.onclick = function(e) {
+        console.log('[Roleplay HTML] DIRECT ONCLICK FIRED!');
+        console.log('[Roleplay HTML] This means the button is clickable but event listener might not be attached');
+      };
+    }
+  </script>
+  <script>
+    // Collapsible form groups
+    document.querySelectorAll('.form-group-collapsible').forEach(group => {
+      const label = group.querySelector('.form-label-toggle');
+      const textarea = group.querySelector('.form-textarea-auto');
+
+      label.addEventListener('click', () => {
+        const opening = !group.classList.contains('is-open');
+        group.classList.toggle('is-open', opening);
+        if (opening) {
+          autoResize(textarea);
+          textarea.focus();
+        }
+      });
+
+      textarea.addEventListener('input', () => autoResize(textarea));
+    });
+
+    function autoResize(el) {
+      el.style.height = 'auto';
+      el.style.height = el.scrollHeight + 'px';
+    }
+  </script>
+  <script src="/static/js/webui/roleplay.js?v={{APP_VERSION}}"></script>
+</body>
+</html>

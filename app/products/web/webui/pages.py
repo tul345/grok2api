@@ -1,4 +1,4 @@
-"""Static page routes for the statics-based WebUI."""
+﻿"""Static page routes for the statics-based WebUI."""
 
 from pathlib import Path
 
@@ -29,6 +29,13 @@ async def webui_chat_page():
     if not is_webui_enabled():
         raise HTTPException(status_code=404, detail="Not Found")
     return _serve_html("chat.html")
+
+
+@router.get("/webui/roleplay")
+async def webui_roleplay_page():
+    if not is_webui_enabled():
+        raise HTTPException(status_code=404, detail="Not Found")
+    return _serve_html("roleplay.html")
 
 
 @router.get("/webui/chatkit")

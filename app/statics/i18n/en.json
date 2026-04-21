@@ -47,6 +47,7 @@
       "newChat": "New Chat",
       "toggleSidebar": "Toggle sidebar",
       "upload": "Upload file",
+      "filesAdded": "Added {n} files",
       "noSessions": "No chats yet",
       "untitled": "New Chat",
       "rename": "Rename",

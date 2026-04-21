@@ -47,6 +47,7 @@
       "newChat": "新建聊天",
       "toggleSidebar": "折叠侧边栏",
       "upload": "上传文件",
+      "filesAdded": "已添加 {n} 个文件",
       "noSessions": "暂无会话",
       "untitled": "新建聊天",
       "rename": "改名",

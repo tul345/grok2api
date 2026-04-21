@@ -505,6 +505,15 @@ async def completions(
                     raise RateLimitError("No available accounts for this model tier")
 
                 token = acct.token
+                logger.info(
+                    "chat stream using account: attempt={}/{} token={}... pool={} mode_id={} excluded_count={}",
+                    attempt + 1,
+                    max_retries + 1,
+                    token[:8],
+                    acct.pool_id,
+                    selected_mode_id,
+                    len(excluded),
+                )
                 success = False
                 _retry = False
                 fail_exc: BaseException | None = None
@@ -666,20 +675,24 @@ async def completions(
                         ):
                             _retry = True
                             logger.warning(
-                                "chat stream retry scheduled: attempt={}/{} status={} token={}...",
+                                "chat stream retry scheduled: attempt={}/{} status={} token={}... model={} excluded_count={} retry_delay={}s",
                                 attempt + 1,
                                 max_retries,
                                 exc.status,
                                 token[:8],
+                                model,
+                                len(excluded),
+                                get_config("retry.retry_delay_sec", 2.0),
                             )
                         else:
                             logger.warning(
-                                "chat stream upstream failed: attempt={}/{} model={} status={} body={}",
+                                "chat stream upstream failed: attempt={}/{} model={} status={} body={} token={}...",
                                 attempt + 1,
                                 max_retries + 1,
                                 model,
                                 exc.status,
                                 _upstream_body_excerpt(exc),
+                                token[:8],
                             )
                             raise
 
@@ -707,6 +720,18 @@ async def completions(
                 if success or not _retry:
                     return
                 excluded.append(token)
+                
+                # Add delay before retry to avoid rate limiting
+                retry_delay = float(get_config("retry.retry_delay_sec", 2.0))
+                if retry_delay > 0 and attempt < max_retries:
+                    logger.info(
+                        "chat stream retry delay: waiting {}s before next attempt (attempt={}/{})",
+                        retry_delay,
+                        attempt + 1,
+                        max_retries,
+                    )
+                    await asyncio.sleep(retry_delay)
+                    logger.info("chat stream retry delay: completed, starting next attempt")
 
         return _run_stream()
 
@@ -725,6 +750,15 @@ async def completions(
             raise RateLimitError("No available accounts for this model tier")
 
         token = acct.token
+        logger.info(
+            "chat non-stream using account: attempt={}/{} token={}... pool={} mode_id={} excluded_count={}",
+            attempt + 1,
+            max_retries + 1,
+            token[:8],
+            acct.pool_id,
+            selected_mode_id,
+            len(excluded),
+        )
         success = False
         _retry = False
         fail_exc: BaseException | None = None
@@ -760,20 +794,24 @@ async def completions(
                 if _should_retry_upstream(exc, retry_codes) and attempt < max_retries:
                     _retry = True
                     logger.warning(
-                        "chat retry scheduled: attempt={}/{} status={} token={}...",
+                        "chat retry scheduled: attempt={}/{} status={} token={}... model={} excluded_count={} retry_delay={}s",
                         attempt + 1,
                         max_retries,
                         exc.status,
                         token[:8],
+                        model,
+                        len(excluded),
+                        get_config("retry.retry_delay_sec", 2.0),
                     )
                 else:
                     logger.warning(
-                        "chat upstream failed: attempt={}/{} model={} status={} body={}",
+                        "chat upstream failed: attempt={}/{} model={} status={} body={} token={}...",
                         attempt + 1,
                         max_retries + 1,
                         model,
                         exc.status,
                         _upstream_body_excerpt(exc),
+                        token[:8],
                     )
                     raise
 
@@ -799,6 +837,18 @@ async def completions(
         if success or not _retry:
             break
         excluded.append(token)
+        
+        # Add delay before retry to avoid rate limiting
+        retry_delay = float(get_config("retry.retry_delay_sec", 2.0))
+        if retry_delay > 0 and attempt < max_retries:
+            logger.info(
+                "chat non-stream retry delay: waiting {}s before next attempt (attempt={}/{})",
+                retry_delay,
+                attempt + 1,
+                max_retries,
+            )
+            await asyncio.sleep(retry_delay)
+            logger.info("chat non-stream retry delay: completed, starting next attempt")
 
     full_text = "".join(adapter.text_buf)
     if adapter.image_urls:

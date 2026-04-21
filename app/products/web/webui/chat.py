@@ -1,4 +1,4 @@
-"""WebUI chat API routes."""
+﻿"""WebUI chat API routes."""
 
 import time
 
@@ -6,12 +6,13 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
 from app.control.model import registry as model_registry
+from app.platform.logging.logger import logger
 from app.platform.auth.middleware import verify_webui_key
 from app.products.openai.router import chat_completions_endpoint
 from app.products.openai.schemas import ChatCompletionRequest
+from .roleplay_injection import inject_roleplay_prompt
 
 router = APIRouter(prefix="/webui/api", dependencies=[Depends(verify_webui_key)], tags=["WebUI - Chat"])
-
 
 def _capability_name(spec) -> str:
     if spec.is_image_edit():
@@ -41,6 +42,25 @@ async def list_webui_models():
 
 @router.post("/chat/completions")
 async def webui_chat_completions(req: ChatCompletionRequest):
+    original_count = len(req.messages or [])
+    original_system_count = sum(1 for msg in (req.messages or []) if getattr(msg, "role", "") == "system")
+    
+    # Inject roleplay prompt if enabled
+    if req.messages:
+        req.messages = inject_roleplay_prompt(req.messages)
+
+    injected_count = len(req.messages or [])
+    injected_system_count = sum(1 for msg in (req.messages or []) if getattr(msg, "role", "") == "system")
+    
+    logger.info(
+        "webui chat request: model={} roleplay_injection_delta={} total_messages={} system_messages_before={} system_messages_after={}",
+        req.model,
+        injected_count - original_count,
+        injected_count,
+        original_system_count,
+        injected_system_count,
+    )
+
     return await chat_completions_endpoint(req)
 
 

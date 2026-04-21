@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>拖拽上传测试</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #fafafa;
+    }
+    
+    .test-container {
+      max-width: 800px;
+      margin: 0 auto;
+    }
+    
+    h1 {
+      color: #333;
+      margin-bottom: 20px;
+    }
+    
+    .drop-zone {
+      position: relative;
+      width: 100%;
+      height: 400px;
+      border: 2px dashed #ccc;
+      border-radius: 8px;
+      background: white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.3s ease;
+    }
+    
+    .drop-zone.drag-over {
+      border-color: #000;
+      background: rgba(0, 0, 0, 0.03);
+    }
+    
+    .drop-zone.drag-over::before {
+      content: '松开鼠标上传文件';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 24px;
+      font-weight: 600;
+      color: #000;
+      background: white;
+      padding: 20px 40px;
+      border-radius: 12px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+      z-index: 10;
+    }
+    
+    .hint {
+      color: #666;
+      font-size: 16px;
+    }
+    
+    .file-list {
+      margin-top: 20px;
+      padding: 20px;
+      background: white;
+      border-radius: 8px;
+      border: 1px solid #e5e5e5;
+    }
+    
+    .file-item {
+      padding: 10px;
+      margin: 5px 0;
+      background: #f5f5f5;
+      border-radius: 4px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    .status {
+      margin-top: 20px;
+      padding: 15px;
+      background: #ecfdf5;
+      border: 1px solid #059669;
+      border-radius: 8px;
+      color: #059669;
+      display: none;
+    }
+    
+    .status.show {
+      display: block;
+    }
+    
+    .error {
+      background: #fef2f2;
+      border-color: #dc2626;
+      color: #dc2626;
+    }
+  </style>
+</head>
+<body>
+  <div class="test-container">
+    <h1>🎯 拖拽上传功能测试</h1>
+    
+    <div class="drop-zone" id="dropZone">
+      <div class="hint">将文件拖拽到此处</div>
+    </div>
+    
+    <div class="status" id="status"></div>
+    
+    <div class="file-list" id="fileList" style="display: none;">
+      <h3>已选择的文件：</h3>
+      <div id="files"></div>
+    </div>
+  </div>
+
+  <script>
+    const dropZone = document.getElementById('dropZone');
+    const status = document.getElementById('status');
+    const fileList = document.getElementById('fileList');
+    const filesContainer = document.getElementById('files');
+    let dragCounter = 0;
+    let selectedFiles = [];
+
+    function showStatus(message, isError = false) {
+      status.textContent = message;
+      status.className = 'status show' + (isError ? ' error' : '');
+      setTimeout(() => {
+        status.classList.remove('show');
+      }, 3000);
+    }
+
+    function updateFileList() {
+      if (selectedFiles.length === 0) {
+        fileList.style.display = 'none';
+        return;
+      }
+      
+      fileList.style.display = 'block';
+      filesContainer.innerHTML = selectedFiles.map((file, index) => `
+        <div class="file-item">
+          <span>${file.name} (${(file.size / 1024).toFixed(2)} KB)</span>
+          <button onclick="removeFile(${index})">删除</button>
+        </div>
+      `).join('');
+    }
+
+    window.removeFile = function(index) {
+      selectedFiles.splice(index, 1);
+      updateFileList();
+      showStatus('文件已删除');
+    };
+
+    // 阻止默认行为
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+      document.body.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }, false);
+    });
+
+    // 拖拽进入
+    dropZone.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragCounter++;
+      console.log('dragenter, counter:', dragCounter);
+      if (dragCounter === 1) {
+        dropZone.classList.add('drag-over');
+      }
+    });
+
+    // 拖拽悬停
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = 'copy';
+    });
+
+    // 拖拽离开
+    dropZone.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragCounter--;
+      console.log('dragleave, counter:', dragCounter);
+      if (dragCounter === 0) {
+        dropZone.classList.remove('drag-over');
+      }
+    });
+
+    // 放下文件
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragCounter = 0;
+      dropZone.classList.remove('drag-over');
+      
+      console.log('drop event triggered');
+      const files = Array.from(e.dataTransfer.files);
+      
+      if (files.length === 0) {
+        showStatus('没有检测到文件', true);
+        return;
+      }
+      
+      console.log('Files dropped:', files);
+      selectedFiles = [...selectedFiles, ...files];
+      updateFileList();
+      showStatus(`成功添加 ${files.length} 个文件！`);
+    });
+
+    console.log('拖拽上传测试页面已加载');
+    console.log('Drop zone element:', dropZone);
+  </script>
+</body>
+</html>

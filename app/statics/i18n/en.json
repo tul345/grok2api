@@ -38,6 +38,7 @@
   "webui": {
     "header": {
       "chat": "Chat",
+      "roleplay": "Roleplay",
       "masonry": "Masonry",
       "chatkit": "ChatKit"
     },

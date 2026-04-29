@@ -169,6 +169,24 @@ class ProxyDirectory:
             clearance_origin=clearance_origin or _DEFAULT_CLEARANCE_ORIGIN,
         )
 
+        # Debug logging
+        if bundle:
+            logger.info(
+                "proxy lease acquired WITH bundle: bundle_id={} cf_cookies_len={} ua_len={} affinity={} host={}",
+                bundle.bundle_id,
+                len(bundle.cf_cookies),
+                len(bundle.user_agent),
+                affinity,
+                clearance_host,
+            )
+        else:
+            logger.warning(
+                "proxy lease acquired WITHOUT bundle: affinity={} host={} mode={}",
+                affinity,
+                clearance_host,
+                self._clearance_mode,
+            )
+
         return ProxyLease(
             lease_id=next_hex(),
             proxy_url=proxy_url,
@@ -285,6 +303,18 @@ class ProxyDirectory:
             if bundle:
                 async with self._lock:
                     self._bundles[key] = bundle
+                    logger.info(
+                        "clearance bundle stored: key={} bundle_id={} cf_cookies_len={}",
+                        key,
+                        bundle.bundle_id,
+                        len(bundle.cf_cookies),
+                    )
+            else:
+                logger.warning(
+                    "clearance bundle fetch returned None: key={} mode={}",
+                    key,
+                    self._clearance_mode,
+                )
             return bundle
         finally:
             async with self._lock:

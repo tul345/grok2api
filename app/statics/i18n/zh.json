@@ -38,6 +38,7 @@
   "webui": {
     "header": {
       "chat": "聊天",
+      "roleplay": "角色扮演",
       "masonry": "瀑布流",
       "chatkit": "ChatKit"
     },

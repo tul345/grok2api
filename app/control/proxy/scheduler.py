@@ -57,7 +57,7 @@ class ProxyClearanceScheduler:
         try:
             await self._directory.load()
             await self._directory.warm_up()
-            logger.debug("proxy clearance warm-up completed")
+            logger.info("proxy clearance warm-up completed")
         except Exception as exc:
             logger.warning("proxy clearance warm-up failed: error={}", exc)
 
@@ -70,7 +70,7 @@ class ProxyClearanceScheduler:
         try:
             await self._directory.load()
             await self._directory.refresh_clearance_safe()
-            logger.debug("proxy clearance refresh completed")
+            logger.info("proxy clearance refresh completed")
         except Exception as exc:
             logger.warning("proxy clearance refresh failed: error={}", exc)
 

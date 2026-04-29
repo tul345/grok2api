@@ -20,8 +20,15 @@ def build_chat_payload(
     tool_overrides:        dict[str, Any]   | None = None,
     model_config_override: dict[str, Any]   | None = None,
     request_overrides:     dict[str, Any]   | None = None,
+    custom_personality:    str              | None = None,
 ) -> dict[str, Any]:
-    """Build the JSON payload for POST /rest/app-chat/conversations/new."""
+    """Build the JSON payload for POST /rest/app-chat/conversations/new.
+    
+    Args:
+        custom_personality: Optional custom system prompt. If provided, takes
+                          priority over features.custom_instruction config.
+                          Used for roleplay anti-refusal in image generation.
+    """
     cfg = get_config()
 
     payload: dict[str, Any] = {
@@ -65,9 +72,13 @@ def build_chat_payload(
         },
     }
 
-    custom = cfg.get_str("features.custom_instruction", "").strip()
-    if custom:
-        payload["customPersonality"] = custom
+    # Priority: custom_personality parameter > config file
+    if custom_personality:
+        payload["customPersonality"] = custom_personality
+    else:
+        custom = cfg.get_str("features.custom_instruction", "").strip()
+        if custom:
+            payload["customPersonality"] = custom
 
     if model_config_override:
         payload["responseMetadata"]["modelConfigOverride"] = model_config_override

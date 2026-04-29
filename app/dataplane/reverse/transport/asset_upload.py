@@ -128,6 +128,25 @@ async def _upload_file_inner(
     headers = build_http_headers(token, lease=lease)
     kwargs  = build_session_kwargs(lease=lease)
 
+    logger.info(
+        "asset upload debug: proxy_url={} impersonate={} ua={} cookie_preview={}",
+        lease.proxy_url or "<direct>",
+        kwargs.get("impersonate", "<none>"),
+        headers.get("User-Agent", "<none>")[:80],
+        headers.get("Cookie", "")[:120],
+    )
+
+    # Log full cookie to verify cf_clearance is present
+    full_cookie = headers.get("Cookie", "")
+    has_cf_clearance = "cf_clearance=" in full_cookie
+    has_x_challenge = "x-challenge=" in full_cookie
+    logger.info(
+        "asset upload cookie check: full_len={} has_cf_clearance={} has_x_challenge={}",
+        len(full_cookie),
+        has_cf_clearance,
+        has_x_challenge,
+    )
+
     try:
         async with ResettableSession(**kwargs) as session:
             response = await session.post(

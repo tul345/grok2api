@@ -15,10 +15,15 @@ def build_image_edit_payload(
     prompt: str,
     image_references: list[str],
     parent_post_id: str,
+    custom_personality: str | None = None,
 ) -> dict[str, Any]:
-    """Build the JSON payload for imagine image-edit chat requests."""
+    """Build the JSON payload for imagine image-edit chat requests.
+    
+    Args:
+        custom_personality: Optional system prompt for roleplay anti-refusal.
+    """
     cfg = get_config()
-    return {
+    payload = {
         "temporary": cfg.get_bool("features.temporary", True),
         "modelName": IMAGE_EDIT_MODEL_NAME,
         "message": prompt,
@@ -47,6 +52,12 @@ def build_image_edit_payload(
         "disableMemory": not cfg.get_bool("features.memory", False),
         "forceSideBySide": False,
     }
+    
+    # Add customPersonality if provided (for roleplay anti-refusal)
+    if custom_personality:
+        payload["customPersonality"] = custom_personality
+    
+    return payload
 
 
 def extract_streaming_response(data: dict[str, Any]) -> dict[str, Any] | None:

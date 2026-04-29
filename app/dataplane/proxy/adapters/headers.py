@@ -190,6 +190,15 @@ def build_sso_cookie(
 
     cookie = f"sso={tok}; sso-rw={tok}"
     profile = _resolve_profile(lease)
+
+    # Debug logging
+    logger.info(
+        "build_sso_cookie: lease_cf_cookies_len={} profile_cf_cookies_len={} profile_clearance_len={}",
+        len(lease.cf_cookies) if lease else 0,
+        len(profile.cf_cookies),
+        len(profile.cf_clearance),
+    )
+
     eff_cookies = _sanitize(
         cf_cookies if cf_cookies is not None else profile.cf_cookies, field="cf_cookies"
     )
@@ -212,8 +221,21 @@ def build_sso_cookie(
     elif eff_clearance:
         eff_cookies = f"cf_clearance={eff_clearance}"
 
+    logger.info(
+        "build_sso_cookie: eff_cookies_len={} eff_clearance_len={}",
+        len(eff_cookies),
+        len(eff_clearance),
+    )
+
     if eff_cookies:
         cookie += f"; {eff_cookies}"
+
+    logger.info(
+        "build_sso_cookie: FINAL cookie_len={} preview={}",
+        len(cookie),
+        cookie[:200],
+    )
+
     return cookie
 
 

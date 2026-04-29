@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl -s http://localhost:8191/v1)",
+      "Bash(curl -X POST http://localhost:8191/v1 -H \"Content-Type: application/json\" -d '{\"cmd\":\"request.get\",\"url\":\"https://grok.com\",\"maxTimeout\":60000}')",
+      "Bash(netstat -ano)",
+      "Bash(cd /d D:\\\\grok2api)",
+      "Bash(python test_flaresolverr_response.py)"
+    ]
+  }
+}

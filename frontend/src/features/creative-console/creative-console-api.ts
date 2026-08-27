@@ -1,6 +1,10 @@
+export type ChatContentPart =
+  | { type: "input_text"; text: string }
+  | { type: "input_image"; image_url: string };
+
 export type ChatMessage = {
   role: "system" | "user" | "assistant";
-  content: string;
+  content: string | ChatContentPart[];
 };
 
 export type ReasoningEffort = "auto" | "none" | "low" | "medium" | "high" | "xhigh";

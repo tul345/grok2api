@@ -252,6 +252,31 @@ type CreativePanelProps = {
   onModelChange: (model: string) => void;
 };
 
+function imageFilesFromClipboard(clipboardData: DataTransfer | null): File[] {
+  const files: File[] = [];
+  Array.from(clipboardData?.items || []).forEach((item, index) => {
+    if (item.kind !== "file" || !item.type.startsWith("image/")) return;
+    const file = item.getAsFile();
+    if (!file) return;
+    if (file.name) {
+      files.push(file);
+      return;
+    }
+    const extension = file.type.split("/")[1] || "png";
+    files.push(new File([file], `pasted-image-${Date.now()}-${index}.${extension}`, { type: file.type || "image/png", lastModified: Date.now() }));
+  });
+  return files;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error("failed to read file"));
+    reader.readAsDataURL(file);
+  });
+}
+
 function ChatPanel({ apiKey, model, modelOptions, onModelChange, storageScope, toolbarElement }: CreativePanelProps & { storageScope: string; toolbarElement: HTMLDivElement | null }) {
   const { t, i18n } = useTranslation();
   const [initialHistory] = useState(() => {
@@ -266,6 +291,9 @@ function ChatPanel({ apiKey, model, modelOptions, onModelChange, storageScope, t
   const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>(initialHistory.active.reasoningEffort);
   const [promptCacheKey, setPromptCacheKey] = useState(initialHistory.active.promptCacheKey);
   const [prompt, setPrompt] = useState("");
+  const [pendingChatImages, setPendingChatImages] = useState<{ dataUrl: string; name: string }[]>([]);
+  const [pasteBusy, setPasteBusy] = useState(false);
+  const pendingChatImagesRef = useRef<{ dataUrl: string; name: string }[]>([]);
   const [messages, setMessages] = useState<ConversationMessage[]>(initialHistory.active.messages);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
@@ -340,10 +368,41 @@ function ChatPanel({ apiKey, model, modelOptions, onModelChange, storageScope, t
   }
 
   function toRequestMessages(items: ConversationMessage[]): ChatMessage[] {
-    return items
+    const visible = items
       .filter((message) => message.role === "user" || message.role === "assistant")
-      .filter((message) => message.content.trim())
-      .map(({ role, content }) => ({ role, content }));
+      .filter((message) => message.content.trim());
+    const images = pendingChatImagesRef.current;
+    return visible.map(({ role, content }, index) => {
+      if (index !== visible.length - 1 || role !== "user" || images.length === 0) return { role, content };
+      return {
+        role,
+        content: [
+          { type: "input_text", text: content },
+          ...images.map((image) => ({ type: "input_image", image_url: image.dataUrl })),
+        ],
+      };
+    });
+  }
+
+  function updatePendingChatImages(next: { dataUrl: string; name: string }[]): void {
+    pendingChatImagesRef.current = next;
+    setPendingChatImages(next);
+  }
+
+  async function handleChatPaste(event: ClipboardEvent<HTMLTextAreaElement>): Promise<void> {
+    const files = imageFilesFromClipboard(event.clipboardData);
+    if (!files.length || pasteBusy) return;
+    event.preventDefault();
+    setPasteBusy(true);
+    try {
+      const dataUrls = await Promise.all(files.map((file) => readFileAsDataUrl(file)));
+      updatePendingChatImages([
+        ...pendingChatImagesRef.current,
+        ...dataUrls.map((dataUrl, index) => ({ dataUrl, name: files[index]?.name || `pasted-image-${index + 1}` })),
+      ]);
+    } finally {
+      setPasteBusy(false);
+    }
   }
 
   function clearEditState(): void {
@@ -469,6 +528,7 @@ function ChatPanel({ apiKey, model, modelOptions, onModelChange, storageScope, t
     const history = [...messages, userMessage];
     setMessages([...history, assistantMessage]);
     setPrompt("");
+    updatePendingChatImages([]);
     clearEditState();
     beginAssistantRequest({ history, assistantMessage, cacheKey: promptCacheKey });
   }
@@ -777,7 +837,18 @@ function ChatPanel({ apiKey, model, modelOptions, onModelChange, storageScope, t
 
       <form className="w-full shrink-0 px-3 pb-2 sm:px-6 sm:pb-3" onSubmit={submit}>
         <div className={composerClassName}>
-          <Textarea id="chat-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={handlePromptKeyDown} placeholder={t("creativeConsole.chatPlaceholder")} className="min-h-24 resize-none border-0 bg-transparent px-4 py-3 text-sm focus-visible:ring-0" />
+          {pendingChatImages.length > 0 || pasteBusy ? (
+            <div className="flex flex-wrap items-center gap-2 px-4 pt-3">
+              {pendingChatImages.map((image, index) => (
+                <span key={`${index}-${image.name}`} className="relative inline-flex">
+                  <img src={image.dataUrl} alt={image.name} className="h-14 w-14 rounded-md border object-cover" />
+                  <button type="button" aria-label="remove attached image" onClick={() => updatePendingChatImages(pendingChatImages.filter((_, imageIndex) => imageIndex !== index))} className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-[10px] leading-none text-white">✕</button>
+                </span>
+              ))}
+              {pasteBusy ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /> : null}
+            </div>
+          ) : null}
+          <Textarea id="chat-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={handlePromptKeyDown} onPaste={handleChatPaste} placeholder={t("creativeConsole.chatPlaceholder")} className="min-h-24 resize-none border-0 bg-transparent px-4 py-3 text-sm focus-visible:ring-0" />
           <div className="flex items-center justify-between gap-3 px-3 pb-3">
             <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
               <CompactModelSelect value={model} models={modelOptions} onChange={onModelChange} />

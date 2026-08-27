@@ -657,6 +657,13 @@ button{cursor:pointer}
   background:#f3f1ec;color:#5d5952;font-size:12px;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   flex:0 0 auto
 }
+.webui-upload-meta-chip.has-preview{
+  height:52px;max-width:260px;padding:6px 8px 6px 6px;border-radius:16px;background:#fffaf0;
+  border:1px solid rgba(48,43,35,.08);box-shadow:0 8px 20px rgba(48,43,35,.08)
+}
+.webui-upload-meta-chip-preview{
+  width:40px;height:40px;border-radius:12px;object-fit:cover;flex:0 0 auto;background:#eee9dd
+}
 .webui-upload-meta-chip-label{
   display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 }

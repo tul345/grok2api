@@ -812,9 +812,19 @@
       chip.title = file.name || 'file';
       const chars = Array.from(String(file.name || 'file'));
 
+      if ((file.type || '').startsWith('image/') && file.dataUrl) {
+        chip.classList.add('has-preview');
+        const preview = document.createElement('img');
+        preview.className = 'webui-upload-meta-chip-preview';
+        preview.src = file.dataUrl;
+        preview.alt = file.name || 'image';
+        preview.loading = 'lazy';
+        chip.appendChild(preview);
+      }
+
       const label = document.createElement('span');
       label.className = 'webui-upload-meta-chip-label';
-      label.textContent = chars.length > 5 ? `${chars.slice(0, 5).join('')}...` : (file.name || 'file');
+      label.textContent = chars.length > 12 ? `${chars.slice(0, 12).join('')}...` : (file.name || 'file');
       chip.appendChild(label);
 
       const removeBtn = document.createElement('button');
@@ -868,6 +878,76 @@
     }
 
     return prepared;
+  }
+
+  async function addPendingFiles(fileList, { replace = false } = {}) {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (!files.length) return 0;
+
+    const newFiles = await preparePendingFiles(files);
+    pendingFiles = replace ? newFiles : [...pendingFiles, ...newFiles];
+    renderUploadMeta();
+    return newFiles.length;
+  }
+
+  function imageFilesFromClipboard(event) {
+    const files = [];
+    const items = Array.from(event.clipboardData?.items || []);
+
+    items.forEach((item, index) => {
+      if (item.kind !== 'file' || !String(item.type || '').startsWith('image/')) return;
+      const file = item.getAsFile();
+      if (!file) return;
+
+      if (file.name) {
+        files.push(file);
+        return;
+      }
+
+      const ext = String(file.type || '').split('/')[1] || 'png';
+      files.push(new File([file], `pasted-image-${Date.now()}-${index}.${ext}`, {
+        type: file.type || 'image/png',
+        lastModified: Date.now(),
+      }));
+    });
+
+    if (!files.length) {
+      Array.from(event.clipboardData?.files || []).forEach((file, index) => {
+        if (!file || !String(file.type || '').startsWith('image/')) return;
+        if (file.name) {
+          files.push(file);
+          return;
+        }
+
+        const ext = String(file.type || '').split('/')[1] || 'png';
+        files.push(new File([file], `pasted-image-${Date.now()}-${index}.${ext}`, {
+          type: file.type || 'image/png',
+          lastModified: Date.now(),
+        }));
+      });
+    }
+
+    return files;
+  }
+
+  async function handleClipboardImagePaste(event) {
+    const files = imageFilesFromClipboard(event);
+    if (!files.length) return false;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    try {
+      const count = await addPendingFiles(files);
+      if (count) {
+        promptInput.focus();
+        toast(text('webui.chat.filesAdded', `已添加 ${count} 个文件`, { n: count }), 'info');
+      }
+    } catch (error) {
+      toast(error.message || String(error), 'error');
+    }
+
+    return true;
   }
 
   function buildUserMessage(prompt, capability) {
@@ -1667,8 +1747,8 @@
   uploadBtn.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', async () => {
     try {
-      pendingFiles = await preparePendingFiles(fileInput.files || []);
-      renderUploadMeta();
+      await addPendingFiles(fileInput.files || []);
+      if (fileInput) fileInput.value = '';
     } catch (error) {
       pendingFiles = [];
       if (fileInput) fileInput.value = '';
@@ -1691,12 +1771,70 @@
     }
   });
   promptInput.addEventListener('input', resizePromptInput);
+  promptInput.addEventListener('paste', handleClipboardImagePaste);
+  document.addEventListener('paste', handleClipboardImagePaste);
   promptInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       sendMessage();
     }
   });
+
+  const dropZone = document.querySelector('.webui-workspace');
+  let dragCounter = 0;
+
+  if (dropZone) {
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach((eventName) => {
+      document.body.addEventListener(eventName, (event) => {
+        const hasFiles = Array.from(event.dataTransfer?.types || []).includes('Files');
+        if (!hasFiles) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }, false);
+    });
+
+    dropZone.addEventListener('dragenter', (event) => {
+      const hasFiles = Array.from(event.dataTransfer?.types || []).includes('Files');
+      if (!hasFiles) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dragCounter += 1;
+      if (dragCounter === 1) dropZone.classList.add('drag-over');
+    });
+
+    dropZone.addEventListener('dragover', (event) => {
+      const hasFiles = Array.from(event.dataTransfer?.types || []).includes('Files');
+      if (!hasFiles) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = 'copy';
+    });
+
+    dropZone.addEventListener('dragleave', (event) => {
+      const hasFiles = Array.from(event.dataTransfer?.types || []).includes('Files');
+      if (!hasFiles) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dragCounter = Math.max(0, dragCounter - 1);
+      if (dragCounter === 0) dropZone.classList.remove('drag-over');
+    });
+
+    dropZone.addEventListener('drop', async (event) => {
+      const files = event.dataTransfer?.files;
+      if (!files || !files.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dragCounter = 0;
+      dropZone.classList.remove('drag-over');
+
+      try {
+        const count = await addPendingFiles(files);
+        if (count) toast(text('webui.chat.filesAdded', `已添加 ${count} 个文件`, { n: count }), 'info');
+      } catch (error) {
+        toast(error.message || String(error), 'error');
+      }
+    });
+  }
 
   boot().catch((error) => {
     console.error('webui chat boot failed', error);

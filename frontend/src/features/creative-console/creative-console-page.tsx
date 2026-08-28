@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowUp, AudioLines, BrainCircuit, Check, CheckCircle2, Clock3, ExternalLink, Globe, History, ImageIcon, ImagePlus, ImageUpscale, Images, Loader2, MessageSquareText, Mic, Pencil, RefreshCw, Sparkle, Square, SquarePen, Trash2, TriangleAlert, TvMinimal, Upload, Video, Wrench, X } from "lucide-react";
 import { marked } from "marked";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
@@ -294,6 +294,8 @@ function ChatPanel({ apiKey, model, modelOptions, onModelChange, storageScope, t
   const [pendingChatImages, setPendingChatImages] = useState<{ dataUrl: string; name: string }[]>([]);
   const [pasteBusy, setPasteBusy] = useState(false);
   const pendingChatImagesRef = useRef<{ dataUrl: string; name: string }[]>([]);
+  const [dragActive, setDragActive] = useState(false);
+  const chatImageInputRef = useRef<HTMLInputElement>(null);
   const [messages, setMessages] = useState<ConversationMessage[]>(initialHistory.active.messages);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
@@ -403,6 +405,28 @@ function ChatPanel({ apiKey, model, modelOptions, onModelChange, storageScope, t
     } finally {
       setPasteBusy(false);
     }
+  }
+
+  async function addChatImageFiles(files: Iterable<File>): Promise<void> {
+    const candidates = Array.from(files).filter((file) => file && String(file.type || "").startsWith("image/"));
+    if (!candidates.length || pasteBusy) return;
+    setPasteBusy(true);
+    try {
+      const dataUrls = await Promise.all(candidates.map((file) => readFileAsDataUrl(file)));
+      updatePendingChatImages([
+        ...pendingChatImagesRef.current,
+        ...dataUrls.map((dataUrl, index) => ({ dataUrl, name: candidates[index]?.name || `image-${index + 1}` })),
+      ]);
+    } finally {
+      setPasteBusy(false);
+    }
+  }
+
+  function handleChatImageDrop(event: DragEvent<HTMLFormElement>): void {
+    if (!Array.from(event.dataTransfer.types).includes("Files")) return;
+    event.preventDefault();
+    setDragActive(false);
+    void addChatImageFiles(event.dataTransfer.files);
   }
 
   function clearEditState(): void {
@@ -835,8 +859,8 @@ function ChatPanel({ apiKey, model, modelOptions, onModelChange, storageScope, t
         </MessageScroller>
       </MessageScrollerProvider>
 
-      <form className="w-full shrink-0 px-3 pb-2 sm:px-6 sm:pb-3" onSubmit={submit}>
-        <div className={composerClassName}>
+      <form className="w-full shrink-0 px-3 pb-2 sm:px-6 sm:pb-3" onSubmit={submit} onDragOver={(event) => { if (Array.from(event.dataTransfer.types).includes("Files")) { event.preventDefault(); setDragActive(true); } }} onDragLeave={() => setDragActive(false)} onDrop={handleChatImageDrop}>
+        <div className={cn(composerClassName, dragActive && "ring-2 ring-primary ring-offset-2")}>
           {pendingChatImages.length > 0 || pasteBusy ? (
             <div className="flex flex-wrap items-center gap-2 px-4 pt-3">
               {pendingChatImages.map((image, index) => (
@@ -848,9 +872,11 @@ function ChatPanel({ apiKey, model, modelOptions, onModelChange, storageScope, t
               {pasteBusy ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /> : null}
             </div>
           ) : null}
+          <input ref={chatImageInputRef} type="file" accept="image/*" multiple className="sr-only" onChange={(event: ChangeEvent<HTMLInputElement>) => { const files = event.target.files; if (files?.length) void addChatImageFiles(files); event.target.value = ""; }} />
           <Textarea id="chat-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} onKeyDown={handlePromptKeyDown} onPaste={handleChatPaste} placeholder={t("creativeConsole.chatPlaceholder")} className="min-h-24 resize-none border-0 bg-transparent px-4 py-3 text-sm focus-visible:ring-0" />
           <div className="flex items-center justify-between gap-3 px-3 pb-3">
             <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
+              <Button type="button" variant="ghost" size="icon" className="size-8 rounded-full" aria-label="Add image" onClick={() => chatImageInputRef.current?.click()}><ImagePlus className="size-4" /></Button>
               <CompactModelSelect value={model} models={modelOptions} onChange={onModelChange} />
               <CompactIconSelect
                 value={webSearch ? "on" : "off"}
